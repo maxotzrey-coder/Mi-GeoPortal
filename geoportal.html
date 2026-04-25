@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeoPortal</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Leaflet Draw -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+
+  <!-- Leaflet Routing Machine -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+  <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg:        #0b0f14;
+      --surface:   #131920;
+      --border:    #1e2a35;
+      --accent:    #00e5c3;
+      --accent2:   #ff6b35;
+      --text:      #e8f0f7;
+      --muted:     #5a7a8a;
+      --danger:    #ff4444;
+      --panel-w:   320px;
+      --header-h:  54px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Syne', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── HEADER ─────────────────────────────────────────── */
+    header {
+      height: var(--header-h);
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 16px;
+      z-index: 1000;
+      flex-shrink: 0;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+    .logo svg { flex-shrink: 0; }
+
+    .logo span { color: var(--text); }
+
+    .search-bar {
+      flex: 1;
+      max-width: 480px;
+      display: flex;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      transition: border-color .2s;
+    }
+    .search-bar:focus-within { border-color: var(--accent); }
+    .search-bar input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: .82rem;
+      padding: 0 12px;
+      height: 36px;
+    }
+    .search-bar input::placeholder { color: var(--muted); }
+    .search-bar button {
+      height: 36px;
+      padding: 0 14px;
+      background: var(--accent);
+      border: none;
+      cursor: pointer;
+      color: #000;
+      font-weight: 700;
+      font-size: .8rem;
+      font-family: 'Syne', sans-serif;
+      transition: opacity .15s;
+    }
+    .search-bar button:hover { opacity: .85; }
+
+    #search-results {
+      position: absolute;
+      top: calc(var(--header-h) + 4px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: 460px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      z-index: 2000;
+      display: none;
+      box-shadow: 0 8px 32px #000a;
+    }
+    .sr-item {
+      padding: 10px 14px;
+      font-size: .82rem;
+      cursor: pointer;
+      border-bottom: 1px solid var(--border);
+      font-family: 'DM Mono', monospace;
+      transition: background .15s;
+    }
+    .sr-item:last-child { border-bottom: none; }
+    .sr-item:hover { background: var(--bg); color: var(--accent); }
+
+    .header-actions {
+      margin-left: auto;
+      display: flex;
+      gap: 8px;
+    }
+    .hbtn {
+      height: 34px;
+      padding: 0 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+      font-family: 'Syne', sans-serif;
+      font-size: .78rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: border-color .15s, color .15s;
+    }
+    .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+    .hbtn.active { border-color: var(--accent); color: var(--accent); background: #00e5c310; }
+
+    /* ── MAIN LAYOUT ────────────────────────────────────── */
+    .workspace {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* ── SIDE PANEL ─────────────────────────────────────── */
+    #panel {
+      width: var(--panel-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      flex-shrink: 0;
+      transition: width .3s;
+    }
+    #panel.collapsed { width: 0; border: none; }
+
+    .panel-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .ptab {
+      flex: 1;
+      padding: 12px 6px;
+      text-align: center;
+      font-size: .72rem;
+      font-weight: 700;
+      letter-spacing: .5px;
+      text-transform: uppercase;
+      cursor: pointer;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+      transition: color .15s, border-color .15s;
+    }
+    .ptab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    .panel-section { display: none; flex: 1; overflow-y: auto; flex-direction: column; }
+    .panel-section.active { display: flex; }
+
+    .panel-section::-webkit-scrollbar { width: 4px; }
+    .panel-section::-webkit-scrollbar-track { background: transparent; }
+    .panel-section::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .section-title {
+      font-size: .68rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 14px 14px 6px;
+    }
+
+    /* basemap cards */
+    .basemap-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 0 12px 12px;
+    }
+    .bm-card {
+      border-radius: 8px;
+      overflow: hidden;
+      border: 2px solid var(--border);
+      cursor: pointer;
+      transition: border-color .15s, transform .15s;
+      position: relative;
+    }
+    .bm-card:hover { transform: scale(1.03); }
+    .bm-card.active { border-color: var(--accent); }
+    .bm-thumb {
+      height: 60px;
+      background-size: cover;
+      background-position: center;
+    }
+    .bm-label {
+      padding: 5px 7px;
+      font-size: .72rem;
+      font-weight: 600;
+      background: var(--bg);
+    }
+
+    /* layer list */
+    .layer-list { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+    .layer-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: .8rem;
+    }
+    .layer-item .lname { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .layer-item .lsize { font-size: .68rem; color: var(--muted); font-family: 'DM Mono', monospace; }
+    .layer-toggle {
+      width: 32px; height: 18px;
+      background: var(--border);
+      border-radius: 9px;
+      position: relative;
+      cursor: pointer;
+      transition: background .2s;
+      flex-shrink: 0;
+    }
+    .layer-toggle.on { background: var(--accent); }
+    .layer-toggle::after {
+      content: '';
+      position: absolute;
+      top: 2px; left: 2px;
+      width: 14px; height: 14px;
+      background: #fff;
+      border-radius: 50%;
+      transition: left .2s;
+    }
+    .layer-toggle.on::after { left: 16px; }
+    .ldel {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: .9rem;
+      padding: 2px 4px;
+      transition: color .15s;
+    }
+    .ldel:hover { color: var(--danger); }
+
+    .upload-zone {
+      margin: 0 12px 12px;
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 22px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+    }
+    .upload-zone:hover { border-color: var(--accent); background: #00e5c308; }
+    .upload-zone p { font-size: .78rem; color: var(--muted); margin-top: 8px; }
+    .upload-zone strong { color: var(--accent); font-size: .85rem; }
+    #file-input { display: none; }
+
+    /* tools */
+    .tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px 12px; }
+    .tool-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 8px;
+      text-align: center;
+      cursor: pointer;
+      font-family: 'Syne', sans-serif;
+      color: var(--text);
+      font-size: .75rem;
+      font-weight: 600;
+      transition: border-color .15s, color .15s, background .15s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .tool-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .tool-btn.active { border-color: var(--accent); color: var(--accent); background: #00e5c310; }
+    .tool-btn svg { flex-shrink: 0; }
+
+    /* routing */
+    .route-form { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .route-input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: .78rem;
+      padding: 9px 12px;
+      outline: none;
+      transition: border-color .2s;
+    }
+    .route-input:focus { border-color: var(--accent); }
+    .route-input::placeholder { color: var(--muted); }
+    .route-go {
+      background: var(--accent);
+      border: none;
+      border-radius: 8px;
+      color: #000;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: .82rem;
+      padding: 10px;
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+    .route-go:hover { opacity: .85; }
+    #route-info {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: .78rem;
+      font-family: 'DM Mono', monospace;
+      color: var(--accent);
+      display: none;
+    }
+
+    /* ── MAP ────────────────────────────────────────────── */
+    #map {
+      flex: 1;
+      z-index: 1;
+    }
+
+    /* Leaflet overrides */
+    .leaflet-control-attribution { display: none !important; }
+    .leaflet-routing-container {
+      background: var(--surface) !important;
+      border: 1px solid var(--border) !important;
+      border-radius: 8px !important;
+      color: var(--text) !important;
+      font-family: 'DM Mono', monospace !important;
+      font-size: .75rem !important;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+    .leaflet-routing-alt { background: var(--surface) !important; }
+    .leaflet-routing-container h2, .leaflet-routing-container h3 {
+      color: var(--accent) !important;
+      font-family: 'Syne', sans-serif !important;
+    }
+
+    /* ── STATUS BAR ─────────────────────────────────────── */
+    #statusbar {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 6px 16px;
+      font-family: 'DM Mono', monospace;
+      font-size: .72rem;
+      color: var(--muted);
+      z-index: 500;
+      display: flex;
+      gap: 16px;
+      pointer-events: none;
+      backdrop-filter: blur(8px);
+    }
+    #statusbar span { color: var(--accent); }
+
+    /* ── TOAST ──────────────────────────────────────────── */
+    #toast {
+      position: absolute;
+      top: 70px;
+      right: 20px;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: .8rem;
+      z-index: 3000;
+      opacity: 0;
+      transition: opacity .3s;
+      pointer-events: none;
+      max-width: 260px;
+    }
+    #toast.show { opacity: 1; }
+
+    /* ── PANEL TOGGLE BTN ───────────────────────────────── */
+    #panel-toggle {
+      position: absolute;
+      left: var(--panel-w);
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: none;
+      width: 18px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      border-radius: 0 6px 6px 0;
+      color: var(--muted);
+      font-size: .65rem;
+      transition: left .3s, color .15s;
+    }
+    #panel-toggle:hover { color: var(--accent); }
+    #panel.collapsed ~ #map #panel-toggle,
+    body.panel-collapsed #panel-toggle { left: 0; }
+
+    /* ── SCALE / ZOOM INDICATOR ─────────────────────────── */
+    .leaflet-control-zoom {
+      border: 1px solid var(--border) !important;
+      border-radius: 8px !important;
+      overflow: hidden;
+    }
+    .leaflet-control-zoom a {
+      background: var(--surface) !important;
+      color: var(--text) !important;
+      border-color: var(--border) !important;
+    }
+    .leaflet-control-zoom a:hover {
+      background: var(--bg) !important;
+      color: var(--accent) !important;
+    }
+    .leaflet-control-scale-line {
+      background: var(--surface) !important;
+      border-color: var(--accent) !important;
+      color: var(--text) !important;
+      font-family: 'DM Mono', monospace !important;
+      font-size: .65rem !important;
+    }
+
+    /* Export dialog */
+    #export-dialog {
+      display: none;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      z-index: 4000;
+      width: 320px;
+      box-shadow: 0 16px 64px #000c;
+    }
+    #export-dialog h3 { font-size: 1rem; margin-bottom: 14px; color: var(--accent); }
+    .exp-btn {
+      display: block;
+      width: 100%;
+      padding: 10px;
+      margin-bottom: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      font-size: .82rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+      transition: border-color .15s, color .15s;
+    }
+    .exp-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .exp-close {
+      margin-top: 4px;
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-family: 'Syne', sans-serif;
+      font-size: .8rem;
+      cursor: pointer;
+      padding: 6px 0;
+    }
+    .exp-close:hover { color: var(--text); }
+
+    #overlay { display: none; position: fixed; inset: 0; background: #000a; z-index: 3999; }
+
+    /* Responsive */
+    @media (max-width: 640px) {
+      :root { --panel-w: 100vw; }
+      #panel { position: absolute; top: 0; left: 0; height: 100%; z-index: 700; }
+      #panel.collapsed { width: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+      <circle cx="11" cy="11" r="9" stroke="#00e5c3" stroke-width="1.5"/>
+      <ellipse cx="11" cy="11" rx="4.5" ry="9" stroke="#00e5c3" stroke-width="1.5"/>
+      <line x1="2" y1="11" x2="20" y2="11" stroke="#00e5c3" stroke-width="1.5"/>
+    </svg>
+    Geo<span>Portal</span>
+  </div>
+
+  <div class="search-bar">
+    <input id="search-input" type="text" placeholder="Buscar lugar, ciudad, dirección…" autocomplete="off" />
+    <button onclick="doSearch()">Buscar</button>
+  </div>
+  <div id="search-results"></div>
+
+  <div class="header-actions">
+    <button class="hbtn" onclick="togglePanel()" id="panel-toggle-btn">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="1" y="1" width="5" height="12" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="8" y="1" width="5" height="12" rx="1" stroke="currentColor" stroke-width="1.4"/></svg>
+      Panel
+    </button>
+    <button class="hbtn" onclick="showExport()">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1v8M4 6l3 3 3-3M2 11h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      Exportar
+    </button>
+    <button class="hbtn" onclick="locateMe()" id="locate-btn">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="3" stroke="currentColor" stroke-width="1.4"/><line x1="7" y1="1" x2="7" y2="3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><line x1="7" y1="11" x2="7" y2="13" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><line x1="1" y1="7" x2="3" y2="7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><line x1="11" y1="7" x2="13" y2="7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      Mi ubicación
+    </button>
+  </div>
+</header>
+
+<!-- WORKSPACE -->
+<div class="workspace">
+
+  <!-- SIDE PANEL -->
+  <div id="panel">
+    <div class="panel-tabs">
+      <div class="ptab active" data-tab="capas">Capas</div>
+      <div class="ptab" data-tab="mapas">Mapas base</div>
+      <div class="ptab" data-tab="herramientas">Dibujo</div>
+      <div class="ptab" data-tab="rutas">Rutas</div>
+    </div>
+
+    <!-- CAPAS -->
+    <div class="panel-section active" id="tab-capas">
+      <div class="section-title">Importar datos</div>
+      <div class="upload-zone" onclick="document.getElementById('file-input').click()">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none"><rect x="4" y="14" width="20" height="10" rx="2" stroke="#00e5c3" stroke-width="1.5"/><path d="M14 4v10M10 8l4-4 4 4" stroke="#00e5c3" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <p>Arrastra o haz clic</p>
+        <strong>GeoJSON · KML · GPX · CSV</strong>
+        <input type="file" id="file-input" accept=".geojson,.json,.kml,.gpx,.csv" />
+      </div>
+      <div class="section-title">Capas activas</div>
+      <div class="layer-list" id="layer-list">
+        <div style="padding:8px 0;font-size:.75rem;color:var(--muted);text-align:center">Sin capas cargadas</div>
+      </div>
+    </div>
+
+    <!-- MAPAS BASE -->
+    <div class="panel-section" id="tab-mapas">
+      <div class="section-title">Seleccionar mapa base</div>
+      <div class="basemap-grid" id="basemap-grid"></div>
+    </div>
+
+    <!-- HERRAMIENTAS DE DIBUJO -->
+    <div class="panel-section" id="tab-herramientas">
+      <div class="section-title">Herramientas de dibujo</div>
+      <div class="tool-grid">
+        <div class="tool-btn" id="tool-marker" onclick="activateTool('marker')">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 2a5 5 0 0 1 5 5c0 3.5-5 11-5 11S5 10.5 5 7a5 5 0 0 1 5-5z" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="7" r="2" stroke="currentColor" stroke-width="1.5"/></svg>
+          Marcador
+        </div>
+        <div class="tool-btn" id="tool-polyline" onclick="activateTool('polyline')">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 17L8 8l4 4 5-9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Línea
+        </div>
+        <div class="tool-btn" id="tool-polygon" onclick="activateTool('polygon')">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><polygon points="10,2 18,14 2,14" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+          Polígono
+        </div>
+        <div class="tool-btn" id="tool-rectangle" onclick="activateTool('rectangle')">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="5" width="14" height="10" rx="1" stroke="currentColor" stroke-width="1.5"/></svg>
+          Rectángulo
+        </div>
+        <div class="tool-btn" id="tool-circle" onclick="activateTool('circle')">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.5"/></svg>
+          Círculo
+        </div>
+        <div class="tool-btn" onclick="clearDrawings()">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          Limpiar
+        </div>
+      </div>
+      <div class="section-title" style="margin-top:8px">Medir</div>
+      <div class="tool-grid">
+        <div class="tool-btn" id="tool-measure" onclick="activateTool('measure')">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="2" y="8" width="16" height="4" rx="1" stroke="currentColor" stroke-width="1.5"/><line x1="5" y1="8" x2="5" y2="6" stroke="currentColor" stroke-width="1.2"/><line x1="10" y1="8" x2="10" y2="5" stroke="currentColor" stroke-width="1.2"/><line x1="15" y1="8" x2="15" y2="6" stroke="currentColor" stroke-width="1.2"/></svg>
+          Distancia
+        </div>
+        <div class="tool-btn" id="tool-area" onclick="activateTool('area')">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="3" width="14" height="14" rx="1" stroke="currentColor" stroke-width="1.5"/><path d="M3 10h14M10 3v14" stroke="currentColor" stroke-width="1" stroke-dasharray="2 2"/></svg>
+          Área
+        </div>
+      </div>
+      <div id="measure-result" style="display:none;margin:0 12px 12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:.78rem;font-family:'DM Mono',monospace;color:var(--accent)"></div>
+    </div>
+
+    <!-- RUTAS -->
+    <div class="panel-section" id="tab-rutas">
+      <div class="section-title">Calcular ruta</div>
+      <div class="route-form">
+        <input class="route-input" id="route-from" type="text" placeholder="Origen (ciudad o lat,lng)" />
+        <input class="route-input" id="route-to" type="text" placeholder="Destino (ciudad o lat,lng)" />
+        <button class="route-go" onclick="calcRoute()">Calcular ruta →</button>
+        <button class="route-go" style="background:var(--bg);color:var(--text);border:1px solid var(--border)" onclick="clearRoute()">Limpiar ruta</button>
+        <div id="route-info"></div>
+      </div>
+      <div class="section-title">Haz clic en el mapa</div>
+      <div style="padding:0 12px 12px;font-size:.75rem;color:var(--muted);line-height:1.6">
+        Activa el modo ruta haciendo clic en el mapa: el primer clic define el origen y el segundo el destino.
+      </div>
+      <div style="padding:0 12px 12px;">
+        <div class="tool-btn" id="route-click-btn" onclick="toggleRouteClick()" style="width:100%;flex-direction:row;gap:8px">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 2a3 3 0 0 1 3 3c0 2.5-3 7-3 7S5 7.5 5 5a3 3 0 0 1 3-3z" stroke="currentColor" stroke-width="1.3"/></svg>
+          Modo clic en mapa
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAP -->
+  <div id="map"></div>
+
+  <!-- STATUS BAR -->
+  <div id="statusbar">
+    Lat: <span id="sb-lat">—</span>
+    Lng: <span id="sb-lng">—</span>
+    Zoom: <span id="sb-zoom">—</span>
+  </div>
+
+</div>
+
+<!-- EXPORT DIALOG -->
+<div id="overlay" onclick="closeExport()"></div>
+<div id="export-dialog">
+  <h3>Exportar datos</h3>
+  <button class="exp-btn" onclick="exportGeoJSON()">⬇ Exportar capas como GeoJSON</button>
+  <button class="exp-btn" onclick="exportDrawings()">⬇ Exportar dibujos como GeoJSON</button>
+  <button class="exp-btn" onclick="copyCenter()">📋 Copiar centro del mapa</button>
+  <br/>
+  <button class="exp-close" onclick="closeExport()">Cancelar</button>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// INIT MAP
+// ═══════════════════════════════════════════════════════
+const map = L.map('map', {
+  center: [20, 0],
+  zoom: 2,
+  zoomControl: true
+});
+
+L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
+
+// ═══════════════════════════════════════════════════════
+// BASEMAPS
+// ═══════════════════════════════════════════════════════
+const basemaps = [
+  { id: 'osm',     label: 'OpenStreetMap', url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',                                  color: '#3b5a8c' },
+  { id: 'dark',    label: 'Oscuro',        url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',                       color: '#1a1a2e' },
+  { id: 'light',   label: 'Claro',         url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',                      color: '#dde8ee' },
+  { id: 'sat',     label: 'Satélite',      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', color: '#3d5a28' },
+  { id: 'topo',    label: 'Topográfico',   url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',                                   color: '#7a9e6b' },
+  { id: 'watercolor', label: 'Acuarela',  url: 'https://tiles.stadiamaps.com/tiles/stamen_watercolor/{z}/{x}/{y}.jpg',                color: '#b8d4c8' },
+];
+
+let currentBasemap = null;
+
+function setBasemap(id) {
+  const bm = basemaps.find(b => b.id === id);
+  if (!bm) return;
+  if (currentBasemap) map.removeLayer(currentBasemap);
+  currentBasemap = L.tileLayer(bm.url, { maxZoom: 19 }).addTo(map);
+  document.querySelectorAll('.bm-card').forEach(c => c.classList.toggle('active', c.dataset.id === id));
+}
+
+const grid = document.getElementById('basemap-grid');
+basemaps.forEach(bm => {
+  const card = document.createElement('div');
+  card.className = 'bm-card' + (bm.id === 'dark' ? ' active' : '');
+  card.dataset.id = bm.id;
+  card.innerHTML = `<div class="bm-thumb" style="background:${bm.color}"></div><div class="bm-label">${bm.label}</div>`;
+  card.onclick = () => setBasemap(bm.id);
+  grid.appendChild(card);
+});
+
+setBasemap('dark');
+
+// ═══════════════════════════════════════════════════════
+// STATUS BAR
+// ═══════════════════════════════════════════════════════
+map.on('mousemove', e => {
+  document.getElementById('sb-lat').textContent = e.latlng.lat.toFixed(5);
+  document.getElementById('sb-lng').textContent = e.latlng.lng.toFixed(5);
+});
+map.on('zoom', () => {
+  document.getElementById('sb-zoom').textContent = map.getZoom();
+});
+document.getElementById('sb-zoom').textContent = map.getZoom();
+
+// ═══════════════════════════════════════════════════════
+// PANEL TABS
+// ═══════════════════════════════════════════════════════
+document.querySelectorAll('.ptab').forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll('.ptab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.panel-section').forEach(s => s.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+  };
+});
+
+function togglePanel() {
+  const p = document.getElementById('panel');
+  p.classList.toggle('collapsed');
+}
+
+// ═══════════════════════════════════════════════════════
+// SEARCH (Nominatim)
+// ═══════════════════════════════════════════════════════
+let searchTimeout;
+const searchInput = document.getElementById('search-input');
+const searchResults = document.getElementById('search-results');
+
+searchInput.addEventListener('input', () => {
+  clearTimeout(searchTimeout);
+  if (searchInput.value.length < 3) { searchResults.style.display = 'none'; return; }
+  searchTimeout = setTimeout(doSearch, 600);
+});
+searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+
+async function doSearch() {
+  const q = searchInput.value.trim();
+  if (!q) return;
+  const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=6`;
+  try {
+    const res = await fetch(url, { headers: { 'Accept-Language': 'es' } });
+    const data = await res.json();
+    searchResults.innerHTML = '';
+    if (!data.length) {
+      searchResults.innerHTML = '<div class="sr-item">Sin resultados</div>';
+    } else {
+      data.forEach(r => {
+        const d = document.createElement('div');
+        d.className = 'sr-item';
+        d.textContent = r.display_name;
+        d.onclick = () => {
+          map.setView([parseFloat(r.lat), parseFloat(r.lon)], 13);
+          L.marker([parseFloat(r.lat), parseFloat(r.lon)], { icon: customIcon() })
+            .addTo(map).bindPopup(`<b>${r.display_name}</b>`).openPopup();
+          searchResults.style.display = 'none';
+          searchInput.value = '';
+        };
+        searchResults.appendChild(d);
+      });
+    }
+    searchResults.style.display = 'block';
+  } catch { searchResults.style.display = 'none'; }
+}
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.search-bar') && !e.target.closest('#search-results'))
+    searchResults.style.display = 'none';
+});
+
+// ═══════════════════════════════════════════════════════
+// LOCATE ME
+// ═══════════════════════════════════════════════════════
+function locateMe() {
+  map.locate({ setView: true, maxZoom: 15 });
+}
+map.on('locationfound', e => {
+  L.circleMarker(e.latlng, { radius: 10, color: '#00e5c3', fillColor: '#00e5c3', fillOpacity: .4, weight: 2 })
+    .addTo(map).bindPopup('Tu ubicación').openPopup();
+  toast('Ubicación encontrada');
+});
+map.on('locationerror', () => toast('No se pudo obtener la ubicación'));
+
+// ═══════════════════════════════════════════════════════
+// CUSTOM ICON
+// ═══════════════════════════════════════════════════════
+function customIcon(color = '#00e5c3') {
+  return L.divIcon({
+    className: '',
+    html: `<svg width="24" height="32" viewBox="0 0 24 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M12 2C7.03 2 3 6.03 3 11c0 7 9 19 9 19s9-12 9-19c0-4.97-4.03-9-9-9z" fill="${color}" opacity=".9"/>
+      <circle cx="12" cy="11" r="4" fill="#fff" opacity=".85"/>
+    </svg>`,
+    iconSize: [24, 32],
+    iconAnchor: [12, 32],
+    popupAnchor: [0, -32]
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// FILE IMPORT
+// ═══════════════════════════════════════════════════════
+const layers = {};
+let layerCounter = 0;
+
+document.getElementById('file-input').addEventListener('change', e => {
+  Array.from(e.target.files).forEach(importFile);
+  e.target.value = '';
+});
+
+const dropZone = document.querySelector('.upload-zone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.style.borderColor = 'var(--accent)'; });
+dropZone.addEventListener('dragleave', () => { dropZone.style.borderColor = 'var(--border)'; });
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.style.borderColor = 'var(--border)';
+  Array.from(e.dataTransfer.files).forEach(importFile);
+});
+
+function importFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      let geojson;
+      if (ext === 'geojson' || ext === 'json') {
+        geojson = JSON.parse(ev.target.result);
+      } else if (ext === 'kml') {
+        const dom = new DOMParser().parseFromString(ev.target.result, 'text/xml');
+        geojson = kmlToGeoJSON(dom);
+      } else if (ext === 'gpx') {
+        const dom = new DOMParser().parseFromString(ev.target.result, 'text/xml');
+        geojson = gpxToGeoJSON(dom);
+      } else if (ext === 'csv') {
+        geojson = csvToGeoJSON(ev.target.result);
+      }
+      if (geojson) addLayer(geojson, file.name);
+    } catch (err) { toast('Error al importar: ' + file.name); }
+  };
+  reader.readAsText(file);
+}
+
+function addLayer(geojson, name) {
+  const id = 'layer_' + (++layerCounter);
+  const colors = ['#00e5c3','#ff6b35','#ffd166','#ef476f','#06d6a0','#118ab2'];
+  const color = colors[layerCounter % colors.length];
+
+  const layer = L.geoJSON(geojson, {
+    style: { color, weight: 2, fillOpacity: .3 },
+    pointToLayer: (f, ll) => L.marker(ll, { icon: customIcon(color) }),
+    onEachFeature: (f, l) => {
+      if (f.properties) {
+        const props = Object.entries(f.properties).map(([k,v]) => `<b>${k}</b>: ${v}`).join('<br>');
+        l.bindPopup(props || name);
+      }
+    }
+  }).addTo(map);
+
+  try { map.fitBounds(layer.getBounds(), { padding: [30, 30] }); } catch {}
+
+  const count = geojson.features ? geojson.features.length : '?';
+  layers[id] = { layer, name, visible: true };
+
+  renderLayerList();
+  toast(`✓ ${name} cargado (${count} elementos)`);
+}
+
+function renderLayerList() {
+  const list = document.getElementById('layer-list');
+  const ids = Object.keys(layers);
+  if (!ids.length) {
+    list.innerHTML = '<div style="padding:8px 0;font-size:.75rem;color:var(--muted);text-align:center">Sin capas cargadas</div>';
+    return;
+  }
+  list.innerHTML = '';
+  ids.forEach(id => {
+    const { name, visible } = layers[id];
+    const item = document.createElement('div');
+    item.className = 'layer-item';
+    item.innerHTML = `
+      <div class="lname" title="${name}">${name}</div>
+      <div class="layer-toggle ${visible ? 'on' : ''}" data-id="${id}"></div>
+      <button class="ldel" data-id="${id}" title="Eliminar">✕</button>`;
+    list.appendChild(item);
+  });
+
+  list.querySelectorAll('.layer-toggle').forEach(t => {
+    t.onclick = () => {
+      const id = t.dataset.id;
+      layers[id].visible = !layers[id].visible;
+      if (layers[id].visible) map.addLayer(layers[id].layer);
+      else map.removeLayer(layers[id].layer);
+      t.classList.toggle('on', layers[id].visible);
+    };
+  });
+  list.querySelectorAll('.ldel').forEach(b => {
+    b.onclick = () => {
+      const id = b.dataset.id;
+      map.removeLayer(layers[id].layer);
+      delete layers[id];
+      renderLayerList();
+    };
+  });
+}
+
+// simple KML parser
+function kmlToGeoJSON(dom) {
+  const placemarks = dom.querySelectorAll('Placemark');
+  const features = [];
+  placemarks.forEach(pm => {
+    const name = pm.querySelector('name')?.textContent || '';
+    const point = pm.querySelector('Point coordinates');
+    if (point) {
+      const [lng, lat] = point.textContent.trim().split(',').map(Number);
+      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: { name } });
+    }
+    const ls = pm.querySelector('LineString coordinates');
+    if (ls) {
+      const coords = ls.textContent.trim().split(/\s+/).map(c => { const [ln,la]=c.split(','); return [+ln,+la]; });
+      features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: { name } });
+    }
+    const poly = pm.querySelector('Polygon outerBoundaryIs LinearRing coordinates');
+    if (poly) {
+      const coords = poly.textContent.trim().split(/\s+/).map(c => { const [ln,la]=c.split(','); return [+ln,+la]; });
+      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [coords] }, properties: { name } });
+    }
+  });
+  return { type: 'FeatureCollection', features };
+}
+
+// simple GPX parser
+function gpxToGeoJSON(dom) {
+  const features = [];
+  dom.querySelectorAll('wpt').forEach(w => {
+    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [+w.getAttribute('lon'), +w.getAttribute('lat')] }, properties: { name: w.querySelector('name')?.textContent || '' } });
+  });
+  dom.querySelectorAll('trk').forEach(trk => {
+    const coords = [];
+    trk.querySelectorAll('trkpt').forEach(p => coords.push([+p.getAttribute('lon'), +p.getAttribute('lat')]));
+    if (coords.length) features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: { name: trk.querySelector('name')?.textContent || 'Track' } });
+  });
+  dom.querySelectorAll('rte').forEach(rte => {
+    const coords = [];
+    rte.querySelectorAll('rtept').forEach(p => coords.push([+p.getAttribute('lon'), +p.getAttribute('lat')]));
+    if (coords.length) features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: { name: rte.querySelector('name')?.textContent || 'Route' } });
+  });
+  return { type: 'FeatureCollection', features };
+}
+
+// CSV (lat,lng columns)
+function csvToGeoJSON(text) {
+  const lines = text.trim().split('\n');
+  const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+  const latIdx = headers.findIndex(h => h.includes('lat'));
+  const lngIdx = headers.findIndex(h => h.includes('lon') || h.includes('lng'));
+  if (latIdx < 0 || lngIdx < 0) throw new Error('No lat/lng columns');
+  const features = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(',');
+    const lat = parseFloat(cols[latIdx]);
+    const lng = parseFloat(cols[lngIdx]);
+    if (isNaN(lat) || isNaN(lng)) continue;
+    const props = {};
+    headers.forEach((h, j) => { props[h] = cols[j]?.trim() || ''; });
+    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [lng, lat] }, properties: props });
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+// ═══════════════════════════════════════════════════════
+// DRAWING TOOLS
+// ═══════════════════════════════════════════════════════
+const drawnItems = new L.FeatureGroup().addTo(map);
+let drawControl = null;
+let currentTool = null;
+let measurePoints = [];
+let measureLine = null;
+let isMeasuring = false;
+let measureType = null;
+
+const drawOptions = {
+  marker:    { handler: () => new L.Draw.Marker(map) },
+  polyline:  { handler: () => new L.Draw.Polyline(map, { shapeOptions: { color: '#00e5c3' } }) },
+  polygon:   { handler: () => new L.Draw.Polygon(map, { shapeOptions: { color: '#ff6b35', fillOpacity: .2 } }) },
+  rectangle: { handler: () => new L.Draw.Rectangle(map, { shapeOptions: { color: '#ffd166', fillOpacity: .2 } }) },
+  circle:    { handler: () => new L.Draw.Circle(map, { shapeOptions: { color: '#ef476f', fillOpacity: .2 } }) },
+};
+
+let activeDrawHandler = null;
+
+function activateTool(name) {
+  // stop measuring
+  if (isMeasuring) stopMeasure();
+
+  if (name === 'measure' || name === 'area') {
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('tool-' + name).classList.add('active');
+    startMeasure(name);
+    return;
+  }
+
+  if (activeDrawHandler) { try { activeDrawHandler.disable(); } catch {} activeDrawHandler = null; }
+
+  if (currentTool === name) {
+    currentTool = null;
+    document.getElementById('tool-' + name)?.classList.remove('active');
+    return;
+  }
+
+  currentTool = name;
+  document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tool-' + name)?.classList.add('active');
+
+  if (drawOptions[name]) {
+    activeDrawHandler = drawOptions[name].handler();
+    activeDrawHandler.enable();
+  }
+}
+
+map.on(L.Draw.Event.CREATED, e => {
+  drawnItems.addLayer(e.layer);
+  currentTool = null;
+  document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+  activeDrawHandler = null;
+});
+
+function clearDrawings() {
+  drawnItems.clearLayers();
+  stopMeasure();
+  toast('Dibujos eliminados');
+}
+
+// ── MEASURE ───────────────────────────────────────────
+function startMeasure(type) {
+  isMeasuring = true;
+  measureType = type;
+  measurePoints = [];
+  if (measureLine) { map.removeLayer(measureLine); measureLine = null; }
+  map.getContainer().style.cursor = 'crosshair';
+  document.getElementById('measure-result').style.display = 'none';
+  toast('Haz clic para medir. Doble clic para terminar.');
+}
+
+function stopMeasure() {
+  isMeasuring = false;
+  map.getContainer().style.cursor = '';
+  document.getElementById('tool-measure')?.classList.remove('active');
+  document.getElementById('tool-area')?.classList.remove('active');
+}
+
+map.on('click', e => {
+  if (!isMeasuring) return;
+  measurePoints.push(e.latlng);
+
+  if (measureLine) map.removeLayer(measureLine);
+
+  if (measureType === 'measure') {
+    if (measurePoints.length >= 2) {
+      measureLine = L.polyline(measurePoints, { color: '#00e5c3', weight: 2, dashArray: '6 4' }).addTo(map);
+      const dist = measurePoints.reduce((acc, p, i) => i === 0 ? 0 : acc + p.distanceTo(measurePoints[i-1]), 0);
+      const result = document.getElementById('measure-result');
+      result.style.display = 'block';
+      result.textContent = `Distancia: ${dist > 1000 ? (dist/1000).toFixed(2) + ' km' : dist.toFixed(0) + ' m'}`;
+    }
+  } else {
+    if (measurePoints.length >= 3) {
+      measureLine = L.polygon(measurePoints, { color: '#ffd166', weight: 2, fillOpacity: .15 }).addTo(map);
+      const area = L.GeometryUtil ? L.GeometryUtil.geodesicArea(measurePoints) : calcArea(measurePoints);
+      const result = document.getElementById('measure-result');
+      result.style.display = 'block';
+      result.textContent = `Área: ${area > 1e6 ? (area/1e6).toFixed(2) + ' km²' : area.toFixed(0) + ' m²'}`;
+    }
+  }
+});
+
+map.on('dblclick', () => { if (isMeasuring) stopMeasure(); });
+
+function calcArea(pts) {
+  // Shoelace on projected coords (approximate)
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const j = (i + 1) % pts.length;
+    a += pts[i].lng * pts[j].lat;
+    a -= pts[j].lng * pts[i].lat;
+  }
+  return Math.abs(a / 2) * 1.11195e10;
+}
+
+// ═══════════════════════════════════════════════════════
+// ROUTING
+// ═══════════════════════════════════════════════════════
+let routingControl = null;
+let routeClickMode = false;
+let routeClickPoints = [];
+
+async function geocodePlace(q) {
+  // if lat,lng format
+  const m = q.match(/^(-?\d+\.?\d*)\s*,\s*(-?\d+\.?\d*)$/);
+  if (m) return L.latLng(+m[1], +m[2]);
+  const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1`;
+  const res = await fetch(url);
+  const data = await res.json();
+  if (!data.length) return null;
+  return L.latLng(+data[0].lat, +data[0].lon);
+}
+
+async function calcRoute() {
+  const from = document.getElementById('route-from').value.trim();
+  const to   = document.getElementById('route-to').value.trim();
+  if (!from || !to) { toast('Ingresa origen y destino'); return; }
+
+  toast('Calculando ruta…');
+
+  const [a, b] = await Promise.all([geocodePlace(from), geocodePlace(to)]);
+  if (!a || !b) { toast('No se pudieron geocodificar los lugares'); return; }
+
+  buildRoute(a, b);
+}
+
+function buildRoute(a, b) {
+  if (routingControl) { try { map.removeControl(routingControl); } catch {} }
+
+  routingControl = L.Routing.control({
+    waypoints: [a, b],
+    routeWhileDragging: true,
+    show: true,
+    lineOptions: { styles: [{ color: '#00e5c3', weight: 4, opacity: .8 }] },
+    createMarker: (i, wp) => L.marker(wp.latLng, { icon: customIcon(i === 0 ? '#00e5c3' : '#ff6b35') })
+  }).addTo(map);
+
+  routingControl.on('routesfound', e => {
+    const r = e.routes[0].summary;
+    const ri = document.getElementById('route-info');
+    ri.style.display = 'block';
+    ri.innerHTML = `Distancia: ${(r.totalDistance/1000).toFixed(1)} km<br>Tiempo est.: ${Math.round(r.totalTime/60)} min`;
+  });
+}
+
+function clearRoute() {
+  if (routingControl) { try { map.removeControl(routingControl); } catch {} routingControl = null; }
+  document.getElementById('route-info').style.display = 'none';
+  routeClickPoints = [];
+  routeClickMode = false;
+  document.getElementById('route-click-btn').classList.remove('active');
+  map.getContainer().style.cursor = '';
+}
+
+function toggleRouteClick() {
+  routeClickMode = !routeClickMode;
+  routeClickPoints = [];
+  const btn = document.getElementById('route-click-btn');
+  btn.classList.toggle('active', routeClickMode);
+  map.getContainer().style.cursor = routeClickMode ? 'crosshair' : '';
+  if (routeClickMode) toast('Clic 1: origen · Clic 2: destino');
+}
+
+map.on('click', e => {
+  if (!routeClickMode || isMeasuring) return;
+  routeClickPoints.push(e.latlng);
+  if (routeClickPoints.length === 1) toast('Ahora haz clic en el destino');
+  if (routeClickPoints.length === 2) {
+    buildRoute(routeClickPoints[0], routeClickPoints[1]);
+    routeClickMode = false;
+    routeClickPoints = [];
+    document.getElementById('route-click-btn').classList.remove('active');
+    map.getContainer().style.cursor = '';
+  }
+});
+
+// ═══════════════════════════════════════════════════════
+// EXPORT
+// ═══════════════════════════════════════════════════════
+function showExport() {
+  document.getElementById('export-dialog').style.display = 'block';
+  document.getElementById('overlay').style.display = 'block';
+}
+function closeExport() {
+  document.getElementById('export-dialog').style.display = 'none';
+  document.getElementById('overlay').style.display = 'none';
+}
+
+function exportGeoJSON() {
+  const features = [];
+  Object.values(layers).forEach(({ layer }) => {
+    layer.eachLayer(l => { if (l.toGeoJSON) features.push(l.toGeoJSON()); });
+  });
+  downloadJSON({ type: 'FeatureCollection', features }, 'capas.geojson');
+  closeExport();
+}
+
+function exportDrawings() {
+  const features = [];
+  drawnItems.eachLayer(l => { if (l.toGeoJSON) features.push(l.toGeoJSON()); });
+  downloadJSON({ type: 'FeatureCollection', features }, 'dibujos.geojson');
+  closeExport();
+}
+
+function downloadJSON(data, filename) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  toast('Archivo descargado');
+}
+
+function copyCenter() {
+  const c = map.getCenter();
+  const txt = `${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}`;
+  navigator.clipboard?.writeText(txt).catch(() => {});
+  toast('Centro copiado: ' + txt);
+  closeExport();
+}
+
+// ═══════════════════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════════════════
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// ═══════════════════════════════════════════════════════
+// RIGHT-CLICK context menu (simple popup)
+// ═══════════════════════════════════════════════════════
+map.on('contextmenu', e => {
+  L.popup()
+    .setLatLng(e.latlng)
+    .setContent(`<b style="font-family:'Syne',sans-serif;color:#00e5c3">Coordenadas</b><br>
+      <span style="font-family:'DM Mono',monospace;font-size:.8rem">
+        Lat: ${e.latlng.lat.toFixed(6)}<br>
+        Lng: ${e.latlng.lng.toFixed(6)}
+      </span>`)
+    .openOn(map);
+});
+</script>
+</body>
+</html>
